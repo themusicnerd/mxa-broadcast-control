@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: MXA-Broadcast-Control-windows.zip
+          - os: macos-latest
+            asset: MXA-Broadcast-Control-macos.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Smoke test
+        shell: bash
+        run: python -c "import mxa_control.server, mxa_control.shure_dmp, mxa_control.tray; print('ok')"
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name "MXA Broadcast Control" \
+            --icon mxa_control/web/icon.ico \
+            --add-data "mxa_control/web;mxa_control/web" \
+            --hidden-import pystray._win32 run.py
+          cd dist && 7z a "../${{ matrix.asset }}" "MXA Broadcast Control.exe"
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --windowed --name "MXA Broadcast Control" \
+            --icon mxa_control/web/icon.png \
+            --osx-bundle-identifier com.github.mxa-broadcast-control \
+            --add-data "mxa_control/web:mxa_control/web" \
+            --hidden-import pystray._darwin run.py
+          APP="dist/MXA Broadcast Control.app"
+          # Menu-bar only: no Dock icon
+          /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" "${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}
+          generate_release_notes: true

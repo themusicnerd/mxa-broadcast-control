@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mxa-broadcast-control"
+version = "1.0.0"
+description = "Web control for Shure MXA310 / MXA910 microphones: beams, LED segments, names, IPs and metering"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+tray = ["pystray>=0.19", "Pillow>=10"]
+
+[project.scripts]
+mxa-broadcast-control = "mxa_control.__main__:main"
+
+[tool.setuptools]
+packages = ["mxa_control"]
+
+[tool.setuptools.package-data]
+mxa_control = ["web/*"]

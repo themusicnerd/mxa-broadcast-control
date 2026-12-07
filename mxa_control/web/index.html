@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MXA Broadcast Control</title>
+<link rel="icon" href="/icon.png">
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e6e9ee; --dim:#8b95a3; --accent:#4da3ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .status { margin-left:auto; color:var(--dim); font-size:13px; }
+  .status.ok::before { content:"●"; color:#3ccf6e; margin-right:6px; }
+  .status.err::before { content:"●"; color:#ff5a5a; margin-right:6px; }
+  .micsec { padding:20px 20px 0; }
+  main { display:grid; grid-template-columns: minmax(340px, 1fr) minmax(0, 1.5fr); gap:20px; padding:20px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  body.m910 .only310, body:not(.m910) .only910 { display:none !important; }
+  @media (max-width: 640px) { .beams { grid-template-columns: 1fr !important; } }
+  .beam, .panel { min-width:0; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 12px; font-weight:600; }
+  #dial, #face { width:100%; max-width:600px; display:block; margin:0 auto; aspect-ratio:1; cursor:crosshair; user-select:none; }
+  #face { background:#0d1014; border:1px solid var(--line); border-radius:8px; }
+  .xyz { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+  .xyz label { margin-top:4px; }
+  .model { color:var(--dim); font-size:12px; white-space:nowrap; }
+  .hint { color:var(--dim); font-size:12px; margin-top:8px; }
+  .beams { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px; }
+  .beam { border:2px solid var(--line); border-radius:10px; padding:14px; cursor:pointer; }
+  .beam.sel { border-color:var(--beam); box-shadow:0 0 0 3px color-mix(in srgb, var(--beam) 25%, transparent); }
+  .beam h3 { margin:0 0 12px; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .beam h3 .dot { width:14px; height:14px; border-radius:50%; background:var(--beam); }
+  .beam h3 small { color:var(--dim); font-weight:400; margin-left:auto; }
+  label { display:block; color:var(--dim); font-size:12px; margin:10px 0 4px; }
+  select, input[type=number] { width:100%; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 8px; font:inherit; }
+  .swatches { display:grid; grid-template-columns:repeat(8, 1fr); gap:5px; }
+  .sw { aspect-ratio:1; border-radius:5px; border:2px solid transparent; cursor:pointer; }
+  .sw.on { border-color:#fff; }
+  .sw:disabled { opacity:.25; cursor:not-allowed; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  .anglebtns button { flex:0 0 auto; }
+  .patrow .paticon { flex:0 0 72px; width:72px; height:72px; }
+  button { background:#262d36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 12px; font:inherit; cursor:pointer; }
+  button:hover { background:#2f3842; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#06121f; font-weight:600; }
+  .toggle { display:flex; align-items:center; gap:8px; color:var(--text); font-size:13px; margin:10px 0 0; }
+  .settings { margin-top:16px; display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; align-items:end; }
+  #log { margin-top:16px; height:140px; overflow:auto; background:#0b0d10; border:1px solid var(--line); border-radius:6px; padding:8px; font:12px/1.5 Consolas, monospace; color:#9fb0c3; white-space:pre-wrap; }
+  #log .tx { color:#7cc4ff; } #log .err { color:#ff7a7a; }
+  .mics table { width:100%; border-collapse:collapse; }
+  .mics th { text-align:left; color:var(--dim); font-weight:500; font-size:12px; padding:4px 6px; }
+  .mics td { padding:4px 6px; border-top:1px solid var(--line); }
+  .mics tr.focus td { background:#222a35; }
+  .mics tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .mics input[type=text] { width:100%; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 7px; font:inherit; }
+  .mics input.bad { border-color:#ff5a5a; }
+  .mics .ip { font-family:Consolas, monospace; }
+  .dot2 { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; }
+  .dot2.ok { background:#3ccf6e; } .dot2.err { background:#ff5a5a; } .dot2.busy { background:#e0b43c; }
+  .micbar { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .micbar .targets { margin-left:auto; color:var(--dim); font-size:13px; }
+  .iconbtn { padding:4px 9px; }
+  .disc { display:flex; gap:8px; align-items:center; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .disc input { width:180px; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:13px Consolas, monospace; }
+  #found { margin-top:8px; }
+  #found table td, #found table th { font-size:13px; }
+  .meters { display:grid; grid-template-columns:repeat(var(--n, 5), 1fr); gap:10px; height:170px; margin-top:6px; }
+  .meter { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
+  .meter .bar { position:relative; flex:1; width:22px; background:#0d1014; border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+  .meter .rms { position:absolute; left:0; right:0; bottom:0; background:var(--mc); opacity:.85; transition:height .12s linear; }
+  .meter .pk { position:absolute; left:0; right:0; height:2px; background:#fff; transition:bottom .12s linear; }
+  .meter .lbl { font-size:11px; color:var(--dim); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .meter .val { font:11px Consolas, monospace; color:var(--text); }
+  .info { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:13px; }
+  .info dt { color:var(--dim); } .info dd { margin:0; font-family:Consolas, monospace; overflow-wrap:anywhere; }
+  .netgrid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:8px; }
+  @media (max-width: 640px) { .netgrid { grid-template-columns:1fr; } }
+  .netbox { border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .netbox h3 { margin:0 0 6px; font-size:14px; }
+  .netbox input, .names input { width:100%; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:13px Consolas, monospace; }
+  .netbox input:disabled { opacity:.5; }
+  .netbox .cur { color:var(--dim); font-size:12px; margin-top:6px; }
+  .names { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; }
+  .warn { color:#e0b43c; font-size:12px; margin-top:6px; }
+  .sides { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .sides svg { width:100%; aspect-ratio:1.6; background:#0d1014; border:1px solid var(--line); border-radius:8px; transition:opacity .15s; }
+  .sides svg.dim { opacity:.4; }
+  .sides svg.selv { border-color:var(--sc); }
+  #elev svg { aspect-ratio:1.5; cursor:pointer; }
+  .idbtn { font-weight:700; letter-spacing:.04em; }
+  .idbtn.on { background:#e0b43c; border-color:#e0b43c; color:#111; animation:idp 1s steps(2) infinite; }
+  @keyframes idp { 50% { opacity:.55; } }
+  .beam h3 .idbtn { margin-left:8px; padding:2px 8px; font-size:11px; }
+  .raw { display:flex; gap:8px; margin-top:8px; }
+  .raw input { flex:1; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 8px; font:12px Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MXA Broadcast Control</h1>
+  <span id="micip" style="color:var(--dim)"></span>
+  <span id="status" class="status">connecting…</span>
+</header>
+
+<div class="micsec"><div class="panel mics">
+  <h2>Mics</h2>
+  <table>
+    <thead><tr><th style="width:70px" title="Changes are sent to every ticked mic">Control</th><th style="width:24px"></th><th>Name</th><th style="width:80px">Model</th><th style="width:170px">IP address</th><th style="width:150px">Mount</th><th style="width:200px"></th></tr></thead>
+    <tbody id="miclist"></tbody>
+  </table>
+  <div class="micbar">
+    <button id="addmic">+ Add mic</button>
+    <button id="checkall">Check all</button>
+    <label class="toggle" style="margin:0"><input type="checkbox" id="tickall"> Tick all</label>
+    <span class="targets" id="targets"></span>
+  </div>
+  <div class="disc">
+    <span style="color:var(--dim);font-size:13px">Find mics on</span>
+    <input id="cidr" list="nets" placeholder="192.168.1.0/24"><datalist id="nets"></datalist>
+    <button id="discover">Discover</button>
+    <span id="discstat" style="color:var(--dim);font-size:13px"></span>
+  </div>
+  <div id="found"></div>
+</div></div>
+
+<main>
+  <section class="panel">
+    <h2><span id="viewtitle">Beam directions (top view)</span> — <span id="focusname" style="color:var(--text)"></span></h2>
+    <svg id="dial" class="only310" viewBox="-115 -128 230 243"></svg>
+    <svg id="face" class="only910" viewBox="-112 -112 224 224"></svg>
+    <div class="hint" id="viewhint"></div>
+    <h2 style="margin-top:18px"><span id="sidetitle">Side view</span> <span id="sidesub" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+    <div class="sides only310" id="sides"></div>
+    <div class="sides only910" id="elev"></div>
+    <h2 style="margin-top:18px">Levels <span style="text-transform:none;letter-spacing:0;font-weight:400">(dBFS)</span></h2>
+    <div class="meters" id="meters"></div>
+    <label class="toggle"><input type="checkbox" id="metering" checked> Live metering</label>
+  </section>
+
+  <section>
+    <div class="panel">
+      <h2>Beams</h2>
+      <div class="beams" id="beams"></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px">
+      <h2>Setup</h2>
+      <div class="settings">
+        <div>
+          <label>LED brightness</label>
+          <select id="bright">
+            <option value="1">1 (lowest)</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5 (highest)</option><option value="0">Off</option>
+          </select>
+        </div>
+        <div class="only310">
+          <label>&nbsp;</label>
+          <button class="primary" id="setup" title="Disable mute button & icon, mirror lobes 3/4 onto beams A/B, assign segment colours">Apply 2-beam setup</button>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button id="refresh">Re-read shown mic</button>
+        </div>
+      </div>
+      <div class="only910">
+        <label>LED colour (the MXA910 has one LED for the whole mic, so beams can't be shown on it)</label>
+        <div class="swatches" id="led910" style="grid-template-columns:repeat(15, 1fr)"></div>
+        <label class="toggle"><input type="checkbox" id="flash910"> Flash LED</label>
+      </div>
+      <label class="toggle only310"><input type="checkbox" id="mirror" checked> Mirror lobes 3 &amp; 4 onto beams A &amp; B (ring shows only 2 beams) — untick to control Beams 3 &amp; 4 separately</label>
+      <div class="raw">
+        <input id="rawcmd" placeholder="Raw command, e.g. GET 0 LOBE_ANGLE">
+        <button id="rawsend">Send</button>
+      </div>
+      <div id="log"></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px">
+      <h2>Device info — <span id="infoname" style="color:var(--text)"></span></h2>
+      <dl class="info" id="info"></dl>
+      <div class="micbar">
+        <button id="usedante">Use Dante name in list</button>
+        <a id="weblink" target="_blank" rel="noopener"><button>Open mic web page</button></a>
+        <button id="netreload">Re-read names &amp; network</button>
+      </div>
+
+      <h2 style="margin-top:20px">Names</h2>
+      <div class="names">
+        <div><label>Device name</label><input id="devname" maxlength="31"></div>
+        <div><label>Dante device name</label><input id="dantename" maxlength="31"></div>
+        <button class="primary" id="savenames">Save names</button>
+      </div>
+      <div class="warn">Renaming the Dante device breaks existing Dante routes to it — re-route in Dante Controller afterwards.</div>
+
+      <h2 style="margin-top:20px">Network</h2>
+      <div class="netgrid">
+        <div class="netbox" data-iface="control">
+          <h3>Shure control</h3>
+          <label>Mode</label><select data-f="mode"><option value="auto">Automatic (DHCP)</option><option value="manual">Manual</option></select>
+          <label>IP address</label><input data-f="addr"><label>Subnet mask</label><input data-f="subnet"><label>Gateway</label><input data-f="gateway">
+          <div class="cur" data-f="cur"></div>
+          <div class="micbar"><button class="primary" data-act="applyip">Apply &amp; reboot mic</button></div>
+        </div>
+        <div class="netbox" data-iface="dante">
+          <h3>Dante audio</h3>
+          <label>Mode</label><select data-f="mode"><option value="auto">Automatic (DHCP)</option><option value="manual">Manual</option></select>
+          <label>IP address</label><input data-f="addr"><label>Subnet mask</label><input data-f="subnet"><label>Gateway</label><input data-f="gateway">
+          <div class="cur" data-f="cur"></div>
+          <div class="micbar"><button class="primary" data-act="applyip">Apply</button></div>
+        </div>
+      </div>
+      <div class="hint" id="netstat"></div>
+    </div>
+
+    <div class="panel" id="app-settings" style="margin-top:20px">
+      <h2>App</h2>
+      <div class="names">
+        <div><label>Web port for this control page</label><input id="appport" type="number" min="1024" max="65535"></div>
+        <div><label>Settings folder</label><input id="appcfg" readonly></div>
+        <button class="primary" id="saveport">Change port</button>
+      </div>
+      <div class="hint" id="appstat"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---- MXA310 vocabulary (confirmed on FW 6.0.23) ----
+const COLORS = {
+  RED:'#ff2a2a', ORANGE:'#ff7a1a', GOLD:'#ffb31a', YELLOW:'#ffe31a', YELLOWGREEN:'#b4f21a',
+  GREEN:'#22e04a', TURQUOISE:'#1ae0b0', CYAN:'#1ad8ff', BLUE:'#2a5cff', PURPLE:'#8a2aff',
+  LIGHTPURPLE:'#b48cff', VIOLET:'#c22aff', ORCHID:'#e05ad8', PINK:'#ff5aa0', WHITE:'#ffffff'
+};
+const PATTERNS = { CARDIOID:'Cardioid', SUPER:'Supercardioid', HYPER:'Hypercardioid', BIDIRECTION:'Bidirectional', OMNI:'Omni', TOROID:'Toroid' };
+const PATTERN_A = { OMNI:1, CARDIOID:.5, SUPER:.37, HYPER:.25, BIDIRECTION:0 }; // r = a + (1-a)cosθ
+
+// Beam A uses the mic's "muted" LED colour, Beam B the "unmuted" one.
+const beams = [
+  { name:'Beam A', ch:1, mirror:3, colorKey:'LED_COLOR_MUTED',   stateKey:'LED_STATE_MUTED',   ledIn:'OFF', color:'RED',  flash:false, pattern:'CARDIOID', angle:0, enabled:true },
+  { name:'Beam B', ch:2, mirror:4, colorKey:'LED_COLOR_UNMUTED', stateKey:'LED_STATE_UNMUTED', ledIn:'ON',  color:'BLUE', flash:false, pattern:'CARDIOID', angle:90, enabled:true },
+  // Beams 3 & 4 (used when not mirrored). The ring can't switch a segment off, so each borrows Beam A's or B's LED look.
+  { name:'Beam 3', ch:3, look:0, pattern:'CARDIOID', angle:180, enabled:true },
+  { name:'Beam 4', ch:4, look:1, pattern:'CARDIOID', angle:270, enabled:true },
+];
+const mirrored = () => $('mirror').checked;
+const visible = () => mirrored() ? [0, 1] : [0, 1, 2, 3];
+const OFFCOL = '#5c6673';
+const colOf = b => !b.enabled ? OFFCOL : COLORS[b.look == null ? b.color : beams[b.look].color] || '#888';
+const ledInOf = b => b.look == null ? b.ledIn : beams[b.look].ledIn;
+let sel = 0;
+const $ = id => document.getElementById(id);
+// mic list: [{name, ip, ceiling}] saved on the server; ticked/status are page-only
+let mics = [], focus = 0;
+const ticked = new Set(JSON.parse(localStorage.getItem('mxa_ticked') || '[]'));
+const micStatus = {};
+const mountOf = m => (m && (m.mount || (m.ceiling ? 'ceiling' : 'table'))) || 'table';
+const kindOf = m => m && /9[12]0/.test(m.model || '') ? '910' : '310';   // MXA910/920: steerable XYZ lobes; else MXA310
+const is910 = () => kindOf(mics[focus]) === '910';
+const ccw = { get checked() { return mountOf(mics[focus]) === 'ceiling'; } };
+const MOUNTS = { '310': { table:'Table / floor', ceiling:'Ceiling' }, '910': { ceiling:'Ceiling', table:'Table / floor', wall:'Wall (vertical)' } };
+const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const IPRE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+// ---- comms ----
+function log(text, cls='') { const d=document.createElement('div'); d.className=cls; d.textContent=text; $('log').appendChild(d); $('log').scrollTop=1e9; }
+// Mics that receive changes: the shown mic plus every ticked one.
+// Only mics of the same type as the shown one (MXA310 and MXA910 take different commands).
+function targets() {
+  const k = kindOf(mics[focus]);
+  const ips = new Set(mics.filter(m => ticked.has(m.ip) && (!m.model || !mics[focus] || !mics[focus].model || kindOf(m) === k)).map(m => m.ip));
+  if (mics[focus]) ips.add(mics[focus].ip);
+  return [...ips];
+}
+const micName = ip => (mics.find(m => m.ip === ip) || {name: ip}).name;
+// Send to all target mics (or the given ones); returns the shown mic's replies.
+async function send(cmds, ips = targets(), quiet = false) {
+  if (!ips.length) return [];
+  if (!quiet) log(`> [${ips.map(micName).join(', ')}] ` + cmds.join(' | '), 'tx');
+  ips.forEach(ip => { micStatus[ip] = 'busy'; });
+  renderStatus();
+  try {
+    const r = await fetch('/api/cmd', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ips, cmds}) });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    let modelChanged = false;
+    for (const [ip, res] of Object.entries(j.results)) {
+      if (res.error) { micStatus[ip] = 'err'; log(`! ${micName(ip)} (${ip}): ${res.error}`, 'err'); continue; }
+      const mm = res.reps.map(x => x.match(/^REP MODEL \{?\s*([A-Za-z0-9-]+)/)).find(Boolean), entry = mics.find(m => m.ip === ip);
+      if (mm && entry && entry.model !== mm[1]) {
+        if (!entry.model && /9[12]0/.test(mm[1])) entry.mount = 'ceiling';
+        entry.model = mm[1]; modelChanged = true;
+      }
+      micStatus[ip] = res.reps.some(x => /ERR/.test(x)) && !cmds.some(c => c.endsWith('ALL')) ? 'err' : 'ok';
+      if (quiet) continue;
+      const reps = res.reps.filter(x => !/CLIP_INDICATOR|GATE_OUT_EXT_SIG|AUDIO_IN_(RMS|PEAK)/.test(x));
+      const pre = ips.length > 1 ? micName(ip) + ': ' : '';
+      reps.forEach(x => log(pre + x, /ERR/.test(x) ? 'err' : ''));
+    }
+    if (modelChanged) { await saveMics(); renderMics(); applyKind(); }
+    renderStatus();
+    const f = mics[focus] && j.results[mics[focus].ip];
+    return (f && f.reps) || [];
+  } catch (e) { ips.forEach(ip => micStatus[ip] = 'err'); renderStatus(); log('! ' + e.message, 'err'); return []; }
+}
+function renderStatus() {
+  const f = mics[focus], st = f && micStatus[f.ip], s = $('status');
+  s.className = 'status ' + (st === 'ok' ? 'ok' : st === 'err' ? 'err' : '');
+  s.textContent = !f ? 'no mic' : st === 'ok' ? 'connected' : st === 'err' ? 'not responding' : st === 'busy' ? 'talking…' : '—';
+  document.querySelectorAll('#miclist tr').forEach(tr => {
+    const d = tr.querySelector('.dot2'); if (d) d.className = 'dot2 ' + (micStatus[tr.dataset.ip] || '');
+  });
+  const n = targets().length, skipped = mics.filter(m => ticked.has(m.ip)).length - targets().filter(ip => ticked.has(ip)).length;
+  $('targets').textContent = (n ? `Changes go to ${n} mic${n>1?'s':''}` : '') + (skipped > 0 ? ` (${skipped} ticked mic${skipped>1?'s':''} of another type skipped)` : '');
+  $('micip').textContent = f ? f.ip : '';
+  $('focusname').textContent = f ? f.name : '';
+}
+
+// ---- mic list ----
+async function loadMics() {
+  const j = await (await fetch('/api/mics')).json(); mics = j.mics;
+  $('nets').innerHTML = j.networks.map(n => `<option value="${n}">`).join('');
+  if (!$('cidr').value) $('cidr').value = mics[0] ? mics[0].ip.replace(/\.\d+$/, '.0/24') : (j.networks[0] || ''); focus = Math.min(focus, mics.length - 1); renderMics(); }
+async function saveMics() {
+  const r = await fetch('/api/mics', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mics}) });
+  const j = await r.json();
+  if (j.error) { log('! ' + j.error, 'err'); return false; }
+  mics = j.mics; return true;
+}
+function saveTicked() { localStorage.setItem('mxa_ticked', JSON.stringify([...ticked])); }
+function renderMics() {
+  $('miclist').innerHTML = mics.map((m, i) => `
+    <tr data-i="${i}" data-ip="${esc(m.ip)}" class="${i===focus?'focus':''}">
+      <td><input type="checkbox" data-act="tick" ${ticked.has(m.ip)?'checked':''}></td>
+      <td><span class="dot2 ${micStatus[m.ip]||''}"></span></td>
+      <td><input type="text" data-act="name" value="${esc(m.name)}"></td>
+      <td class="model">${esc(m.model || '?')}</td>
+      <td><input type="text" class="ip" data-act="ip" value="${esc(m.ip)}"></td>
+      <td><select data-act="mount">${Object.entries(MOUNTS[kindOf(m)]).map(([k, t]) => `<option value="${k}" ${mountOf(m)===k?'selected':''}>${t}</option>`).join('')}</select></td>
+      <td><button class="iconbtn idbtn ${identMic.has(m.ip)?'on':''}" data-act="ident" title="Flash this whole mic">ID</button>
+          <button class="iconbtn" data-act="show" ${i===focus?'disabled':''}>${i===focus?'Shown':'Show'}</button>
+          <button class="iconbtn" data-act="del" title="Remove from list">✕</button></td>
+    </tr>`).join('');
+  $('tickall').checked = mics.length > 0 && mics.every(m => ticked.has(m.ip));
+  renderStatus();
+}
+async function showMic(i) { focus = i; sel = 0; renderMics(); applyKind(); await readMic(); readInfo(); readNet(); }
+async function checkAll() { await send(['GET MODEL'], mics.map(m => m.ip), true); }
+
+function chans(b) { return mirrored() && b.mirror ? [b.ch, b.mirror] : [b.ch]; }
+const pad3 = n => String(n).padStart(3, '0');
+
+// ---- actions ----
+function setAngle(i, deg) {
+  const b = beams[i]; deg = ((Math.round(deg/15)*15) % 360 + 360) % 360;
+  if (deg === b.angle) return;
+  b.angle = deg; render();
+  send(chans(b).map(c => `SET ${c} LOBE_ANGLE ${pad3(deg)}`));
+}
+function setPattern(i, p) {
+  const b = beams[i];
+  if (p === 'OFF') return setEnabled(i, false);
+  const wasOff = !b.enabled;
+  b.pattern = p; b.enabled = true; render();
+  if (wasOff) setEnabled(i, true, true);
+  send(chans(b).map(c => `SET ${c} POLAR_PATTERN ${p}`));
+}
+// Enable/disable lobes via the mic's web-UI protocol (same as its "add/remove channel").
+async function setLobes(states, ips = targets()) {
+  log(`> [${ips.map(micName).join(', ')}] lobes ` + Object.entries(states).map(([c, on]) => `${c}:${on ? 'on' : 'off'}`).join(' '), 'tx');
+  try {
+    const j = await api('/api/lobes/set', { ips, states });
+    for (const [ip, r] of Object.entries(j.results)) if (r.error) log(`! ${micName(ip)}: lobe change failed: ${r.error}`, 'err');
+  } catch (e) { log('! lobe change failed: ' + e.message, 'err'); }
+}
+function setEnabled(i, on, quietRender) {
+  const b = beams[i]; b.enabled = on; if (!quietRender) render();
+  const states = {}; chans(b).forEach(c => states[c] = on);
+  return setLobes(states);
+}
+function setColor(i, col) { const b=beams[i]; b.color=col; render(); send([`SET ${b.colorKey} ${col}`]); }
+function setLook(i, look) { const b=beams[i]; b.look=look; render(); send([`SET ${b.ch} CHAN_LED_IN_STATE ${ledInOf(b)}`]); }
+// Turning mirroring on copies Beams A/B onto lobes 3/4; turning it off leaves 3/4 where they are, now editable.
+async function setMirror(on) {
+  if (on) {
+    const cmds = [];
+    for (const b of beams.slice(0, 2)) cmds.push(`SET ${b.mirror} POLAR_PATTERN ${b.pattern}`, `SET ${b.mirror} LOBE_ANGLE ${pad3(b.angle)}`, `SET ${b.mirror} CHAN_LED_IN_STATE ${b.ledIn}`);
+    Object.assign(beams[2], { pattern: beams[0].pattern, angle: beams[0].angle, look: 0, enabled: beams[0].enabled });
+    Object.assign(beams[3], { pattern: beams[1].pattern, angle: beams[1].angle, look: 1, enabled: beams[1].enabled });
+    if (sel > 1) sel = 0;
+    render(); await send(cmds);
+    await setLobes({ 3: beams[0].enabled, 4: beams[1].enabled });
+  } else render();
+}
+function setFlash(i, on) { const b=beams[i]; b.flash=on; render(); send([`SET ${b.stateKey} ${on?'FLASHING':'ON'}`]); }
+
+async function applySetup() {
+  const cmds = ['SET MUTE_CONTROL_FUNC DISABLED', `SET LED_BRIGHTNESS ${$('bright').value}`];
+  for (const b of beams.slice(0, 2)) cmds.push(`SET ${b.colorKey} ${b.color}`, `SET ${b.stateKey} ${b.flash?'FLASHING':'ON'}`);
+  for (const b of beams.slice(0, 2)) {
+    for (const c of chans(b)) cmds.push(`SET ${c} CHAN_LED_IN_STATE ${b.ledIn}`, `SET ${c} POLAR_PATTERN ${b.pattern}`, `SET ${c} LOBE_ANGLE ${pad3(b.angle)}`);
+  }
+  if (!mirrored()) for (const b of beams.slice(2)) cmds.push(`SET ${b.ch} CHAN_LED_IN_STATE ${ledInOf(b)}`, `SET ${b.ch} POLAR_PATTERN ${b.pattern}`, `SET ${b.ch} LOBE_ANGLE ${pad3(b.angle)}`);
+  await send(cmds);
+  const states = {};
+  for (const b of beams.slice(0, 2)) chans(b).forEach(c => states[c] = b.enabled);
+  if (!mirrored()) for (const b of beams.slice(2)) states[b.ch] = b.enabled;
+  await setLobes(states);
+}
+
+async function readMic() {
+  if (!mics[focus]) return;
+  const reps = await send(['GET 0 ALL'], [mics[focus].ip], true);
+  log(`read ${mics[focus].name} (${mics[focus].ip})`);
+  const v = {}; // key -> value, or "ch KEY" -> value
+  for (const r of reps) {
+    let m = r.match(/^REP (\d) ([A-Z_]+) (\S+)$/); if (m) { v[m[1]+' '+m[2]] = m[3]; continue; }
+    m = r.match(/^REP ([A-Z_]+) (\S+)$/); if (m) v[m[1]] = m[2];
+  }
+  if (v.LED_BRIGHTNESS) $('bright').value = v.LED_BRIGHTNESS;
+  if (is910()) return read910(v);
+  for (const b of beams) {
+    if (b.colorKey && v[b.colorKey]) b.color = v[b.colorKey];
+    if (b.stateKey && v[b.stateKey]) b.flash = v[b.stateKey] === 'FLASHING';
+    if (v[b.ch+' POLAR_PATTERN']) b.pattern = v[b.ch+' POLAR_PATTERN'];
+    if (v[b.ch+' LOBE_ANGLE']) b.angle = +v[b.ch+' LOBE_ANGLE'];
+    if (b.look != null && v[b.ch+' CHAN_LED_IN_STATE']) b.look = v[b.ch+' CHAN_LED_IN_STATE'] === beams[0].ledIn ? 0 : 1;
+  }
+  try {
+    const j = await api('/api/lobes/get', { ip: mics[focus].ip });
+    const r = j.results[mics[focus].ip];
+    if (r && r.lobes) beams.forEach(b => b.enabled = r.lobes[b.ch] !== false);
+  } catch (e) { log('! could not read lobe on/off states: ' + e.message, 'err'); }
+  // Show lobes 3/4 as separate beams if they don't currently copy A/B.
+  const same = (x, y) => x.pattern === y.pattern && x.angle === y.angle && x.look === beams.indexOf(y) && x.enabled === y.enabled;
+  $('mirror').checked = same(beams[2], beams[0]) && same(beams[3], beams[1]);
+  if (!visible().includes(sel)) sel = 0;
+  if (v.LED_BRIGHTNESS) $('bright').value = v.LED_BRIGHTNESS;
+  render();
+}
+
+// ---- side (elevation) view ----
+// Vertical slice containing the beam axis; front of the beam points right.
+// Table mount: the mic sits on the surface (below it is table). Ceiling: surface above, mic faces down.
+function sidePath(pattern, R, cx, cy) {
+  const pts = [];
+  for (let t = 0; t <= 360; t += 3) {
+    const th = t * Math.PI / 180;               // angle from beam axis in the vertical plane
+    let r;
+    if (pattern === 'TOROID') r = Math.abs(Math.cos(th));  // horizontal doughnut: null straight up/down
+    else { const a = PATTERN_A[pattern] ?? .5; r = Math.abs(a + (1 - a) * Math.cos(th)); }
+    pts.push(`${(cx + r * R * Math.cos(th)).toFixed(1)},${(cy - r * R * Math.sin(th)).toFixed(1)}`);
+  }
+  return 'M' + pts.join('L') + 'Z';
+}
+function renderSides() {
+  const ceiling = ccw.checked, W = 160, H = 100, cx = W / 2, sy = ceiling ? 28 : 72, R = 52;
+  $('sides').innerHTML = visible().map(k => beams[k]).map(b => {
+    const col = colOf(b), id = 'clip' + b.ch, i = beams.indexOf(b);
+    // Half-plane where sound can arrive (room side of the surface)
+    const room = ceiling ? `<rect x="0" y="${sy}" width="${W}" height="${H - sy}"/>` : `<rect x="0" y="0" width="${W}" height="${sy}"/>`;
+    const surf = ceiling ? `<rect x="0" y="0" width="${W}" height="${sy}" fill="#1b2027"/>` : `<rect x="0" y="${sy}" width="${W}" height="${H - sy}" fill="#1b2027"/>`;
+    return `<svg viewBox="0 0 ${W} ${H}" aria-label="${b.name} side view" class="${i===sel ? 'selv' : 'dim'}" style="--sc:${col}">
+      <defs><clipPath id="${id}">${room}</clipPath></defs>
+      ${surf}
+      <line x1="0" y1="${sy}" x2="${W}" y2="${sy}" stroke="#3a4350"/>
+      <line x1="${cx}" y1="4" x2="${cx}" y2="${H - 4}" stroke="#2c333d" stroke-dasharray="2 2"/>
+      <path d="${sidePath(b.pattern, R, cx, sy)}" clip-path="url(#${id})" fill="${b.enabled ? col : 'none'}" fill-opacity=".25" stroke="${col}" stroke-width="1.4" ${b.enabled ? '' : 'stroke-dasharray="3 3"'}/>
+      <rect x="${cx - 10}" y="${ceiling ? sy : sy - 3}" width="20" height="3" rx="1" fill="#8b95a3"/>
+      <text x="6" y="${ceiling ? H - 6 : 12}" fill="${col}" font-size="9" font-weight="600">${b.name} · ${b.enabled ? b.angle + '°' : 'off'}</text>
+      <text x="${W - 6}" y="${ceiling ? H - 6 : 12}" fill="#8b95a3" font-size="8" text-anchor="end">front →</text>
+      <text x="${W - 6}" y="${ceiling ? sy - 6 : sy + 12}" fill="#5c6673" font-size="7" text-anchor="end">${ceiling ? 'ceiling' : 'table'}</text>
+    </svg>`;
+  }).join('');
+}
+
+// ---- rendering ----
+function patternIcon(pattern, col) {
+  // Unrotated polar plot, front (0°) pointing up.
+  const R = 16, path = polarPath(pattern, 0, R, true);
+  return `<svg class="paticon" viewBox="-20 -20 40 40" aria-label="${PATTERNS[pattern]} polar pattern">
+    <circle r="${R}" fill="none" stroke="#2c333d"/><circle r="${R/2}" fill="none" stroke="#2c333d" stroke-dasharray="1.5 1.5"/>
+    <line y1="-${R}" y2="${R}" stroke="#2c333d"/><line x1="-${R}" x2="${R}" stroke="#2c333d"/>
+    <path d="${path}" fill="${col}" fill-opacity=".3" stroke="${col}" stroke-width="1.4"/></svg>`;
+}
+function polarPath(pattern, angleDeg, R, fixed) {
+  const rot = (fixed ? angleDeg : (ccw.checked ? -angleDeg : angleDeg)) * Math.PI/180;
+  const pts = [];
+  for (let t = 0; t <= 360; t += 4) {
+    const th = t*Math.PI/180;
+    let r;
+    if (pattern === 'TOROID') r = 1;
+    else { const a = PATTERN_A[pattern] ?? .5; r = Math.abs(a + (1-a)*Math.cos(th)); }
+    const x = r*R*Math.sin(th + rot), y = -r*R*Math.cos(th + rot);
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return 'M' + pts.join('L') + 'Z';
+}
+function render() {
+  if (is910()) { views910(); cards910(); }
+  else { drawDial(); renderSides(); cards310(); }
+  document.querySelectorAll('#meters .meter').forEach((el, k) => el.style.setProperty('--mc', meterColor(k + 1)));
+}
+function renderViews() { if (is910()) views910(); else { drawDial(); renderSides(); } }
+function selectBeam(i) {
+  if (sel === i) return;
+  sel = i;
+  document.querySelectorAll('#beams .beam').forEach(c => c.classList.toggle('sel', +c.dataset.i === i));
+  renderViews();
+}
+function drawDial() {
+  const svg = $('dial'); const R = 92; let s = '';
+  s += `<circle r="${R}" fill="#0d1014" stroke="#2c333d"/>`;
+  for (let d = 0; d < 360; d += 15) {
+    const a = (ccw.checked ? -d : d) * Math.PI/180, big = d % 90 === 0;
+    const r1 = big ? R-10 : R-5;
+    s += `<line x1="${(R*Math.sin(a)).toFixed(1)}" y1="${(-R*Math.cos(a)).toFixed(1)}" x2="${(r1*Math.sin(a)).toFixed(1)}" y2="${(-r1*Math.cos(a)).toFixed(1)}" stroke="#3a4350" stroke-width="${big?1.5:.8}"/>`;
+    if (big) s += `<text x="${((R+10)*Math.sin(a)).toFixed(1)}" y="${(-(R+10)*Math.cos(a)+3).toFixed(1)}" fill="#8b95a3" font-size="8" text-anchor="middle">${d}°</text>`;
+  }
+  // Unselected beams are faded so the one being edited stands out; the selected one is drawn last (on top).
+  const order = visible().filter(i => i !== sel).concat(visible().includes(sel) ? [sel] : []);
+  order.forEach(i => { const b = beams[i];
+    const col = colOf(b);
+    s += `<g opacity="${i===sel ? 1 : .35}">` + (b.enabled
+      ? `<path d="${polarPath(b.pattern, b.angle, R*0.8)}" fill="${col}" fill-opacity="${i===sel?.28:.14}" stroke="${col}" stroke-width="${i===sel?1.8:1}"/>`
+      : `<path d="${polarPath(b.pattern, b.angle, R*0.8)}" fill="none" stroke="${OFFCOL}" stroke-dasharray="3 3" stroke-width="${i===sel?1.4:.8}"/>`) + '</g>';
+  });
+  // LED segments at the rim
+  visible().forEach(i => { const b = beams[i];
+    if (!b.enabled || b.pattern === 'OMNI' || b.pattern === 'TOROID') return;
+    const a = (ccw.checked ? -b.angle : b.angle) * Math.PI/180, col = colOf(b);
+    const flash = b.look == null ? b.flash : beams[b.look].flash;
+    const p = (r, da) => `${(r*Math.sin(a+da)).toFixed(1)},${(-r*Math.cos(a+da)).toFixed(1)}`;
+    s += `<path d="M${p(R-3,-.2)}A${R-3},${R-3} 0 0 1 ${p(R-3,.2)}" stroke="${col}" stroke-width="6" fill="none" stroke-linecap="round" opacity="${i===sel ? 1 : .55}" ${flash?'class="flash"':''}/>`;
+  });
+  s += `<text y="-114" fill="#e6e9ee" font-size="11" font-weight="800" letter-spacing="1.5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif">SHURE</text>`;
+  s += `<style>.flash{animation:fl 1s steps(2) infinite}@keyframes fl{50%{opacity:.15}}</style>`;
+  svg.innerHTML = s;
+}
+function cards310() {
+  $('beams').innerHTML = visible().map(i => [beams[i], i]).map(([b, i]) => `
+    <div class="beam ${i===sel?'sel':''}" style="--beam:${colOf(b)}" data-i="${i}">
+      <h3><span class="dot"></span>${b.name}<button class="iconbtn idbtn ${identBeam.has(i)?'on':''}" data-act="ident" title="Flash this beam's LED segment on ${esc(mics[focus] ? mics[focus].name : '')}">ID</button><small>Ch ${b.ch}${mirrored() && b.mirror ? ' + '+b.mirror : ''}</small></h3>
+      ${b.look == null ? `<label>Colour</label>
+      <div class="swatches">${Object.entries(COLORS).map(([k,h]) =>
+        `<button class="sw ${k===b.color?'on':''}" style="background:${h}" title="${k}" data-act="color" data-v="${k}" ${beams[1-i].color===k?'disabled':''}></button>`).join('')}</div>
+      <label class="toggle"><input type="checkbox" data-act="flash" ${b.flash?'checked':''}> Flash</label>` : `<label>LED segment</label>
+      <select data-act="look">${[0,1].map(k => `<option value="${k}" ${b.look===k?'selected':''}>Same as ${beams[k].name} (${beams[k].color.toLowerCase()})</option>`).join('')}</select>
+      <div class="hint">The ring can't switch one segment off, so this beam shows ${beams[0].name}'s or ${beams[1].name}'s colour.</div>`}
+      <label>Polar pattern</label>
+      <div class="row patrow">
+        <select data-act="pattern"><option value="OFF" ${!b.enabled?'selected':''}>Off (lobe disabled)</option>${Object.entries(PATTERNS).map(([k,n]) => `<option value="${k}" ${b.enabled && k===b.pattern?'selected':''}>${n}</option>`).join('')}</select>
+        ${patternIcon(b.pattern, colOf(b))}
+      </div>
+      <label>Angle</label>
+      <div class="row anglebtns">
+        <button data-act="dec">−15°</button>
+        <select data-act="angle" ${b.pattern==='OMNI'||b.pattern==='TOROID'?'disabled':''}>${Array.from({length:24},(_,k)=>k*15).map(d => `<option value="${d}" ${d===b.angle?'selected':''}>${d}°</option>`).join('')}</select>
+        <button data-act="inc">+15°</button>
+      </div>
+    </div>`).join('');
+}
+
+// ---- device info ----
+let lastInfo = null;
+async function readInfo() {
+  const m = mics[focus]; if (!m) return;
+  $('infoname').textContent = m.name; $('weblink').href = `http://${m.ip}/`;
+  try {
+    const j = await (await fetch('/api/info', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip:m.ip}) })).json();
+    if (j.error) throw new Error(j.error);
+    lastInfo = j.info; const i = j.info;
+    const rows = [
+      ['Model', i.MODEL], ['Device ID', i.DEVICE_ID], ['Dante device name', i.NA_DEVICE_NAME],
+      ['Control IP', i.IP_ADDR_SHURE_CONTROL], ['MAC', i.CONTROL_MAC_ADDR],
+      ['Dante IP', `${i.IP_ADDR_NET_AUDIO_PRIMARY || ''} / ${i.IP_SUBNET_NET_AUDIO_PRIMARY || ''}`],
+      ['Serial', i.SERIAL_NUM], ['Firmware', i.FW_VER],
+      ...i.DANTE_CHANNELS.map((n, k) => [`Dante ch ${k+1}`, n]),
+    ];
+    $('info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v || '—')}</dd>`).join('');
+    renderMeterLabels();
+  } catch (e) { lastInfo = null; $('info').innerHTML = `<dt>Error</dt><dd>${esc(e.message)}</dd>`; }
+}
+
+// ---- names & network (via the mic's web-UI protocol) ----
+let net = null;
+const NAMERE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,29}[A-Za-z0-9])?$/;
+async function api(path, body) {
+  const j = await (await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })).json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+function fillNet() {
+  $('devname').value = net ? net.device_name || '' : '';
+  $('dantename').value = net ? net.dante_name || '' : '';
+  document.querySelectorAll('.netbox').forEach(box => {
+    const n = net && net[box.dataset.iface], q = f => box.querySelector(`[data-f=${f}]`);
+    if (!n) { q('cur').textContent = ''; return; }
+    q('mode').value = n.mode;
+    const src = n.mode === 'manual' ? n.static : n.current;
+    q('addr').value = src.ip || ''; q('subnet').value = src.subnet || ''; q('gateway').value = src.gateway || '';
+    q('cur').textContent = `Now: ${n.current.ip} / ${n.current.subnet}, gw ${n.current.gateway} (${n.mode === 'auto' ? 'DHCP' : 'manual'})`;
+    syncNetBox(box);
+  });
+  if (net && net.password_set) $('netstat').textContent = 'This mic has a password set — changes may be refused.';
+}
+function syncNetBox(box) {
+  const manual = box.querySelector('[data-f=mode]').value === 'manual';
+  ['addr','subnet','gateway'].forEach(f => box.querySelector(`[data-f=${f}]`).disabled = !manual);
+}
+async function readNet() {
+  const m = mics[focus]; if (!m) return;
+  $('netstat').textContent = 'reading names & network…';
+  try { net = (await api('/api/net/get', {ip: m.ip})).settings; $('netstat').textContent = ''; }
+  catch (e) { net = null; $('netstat').textContent = 'Could not read names/network: ' + e.message; }
+  fillNet();
+}
+async function saveNames() {
+  const m = mics[focus]; if (!m || !net) return;
+  const dn = $('devname').value.trim(), an = $('dantename').value.trim();
+  for (const n of [dn, an]) if (!NAMERE.test(n)) { $('netstat').textContent = `"${n}" is not valid: 1–31 letters, digits or hyphens, not starting/ending with a hyphen.`; return; }
+  const body = { ip: m.ip };
+  if (dn !== net.device_name) body.device_name = dn;
+  if (an !== net.dante_name) body.dante_name = an;
+  if (!body.device_name && !body.dante_name) { $('netstat').textContent = 'Names unchanged.'; return; }
+  const what = [body.device_name && `device name → ${dn}`, body.dante_name && `Dante name → ${an}`].filter(Boolean).join('\n');
+  if (!confirm(`Rename ${m.name} (${m.ip}):\n${what}` + (body.dante_name ? '\n\nExisting Dante routes to this mic will need re-making.' : ''))) return;
+  try {
+    net = (await api('/api/net/names', body)).settings; fillNet();
+    log(`renamed ${m.name}: ${what.replace('\n', ', ')}`); $('netstat').textContent = 'Names saved.';
+    readInfo();
+  } catch (e) { $('netstat').textContent = 'Rename failed: ' + e.message; }
+}
+async function applyIp(box) {
+  const m = mics[focus]; if (!m) return;
+  const iface = box.dataset.iface, q = f => box.querySelector(`[data-f=${f}]`).value.trim();
+  const body = { ip: m.ip, iface, mode: q('mode'), addr: q('addr'), subnet: q('subnet'), gateway: q('gateway') || '0.0.0.0' };
+  if (body.mode === 'manual' && (!IPRE.test(body.addr) || !IPRE.test(body.subnet) || !IPRE.test(body.gateway))) { $('netstat').textContent = 'Enter a valid IP address, subnet mask and gateway.'; return; }
+  const desc = body.mode === 'manual' ? `${body.addr} / ${body.subnet}, gateway ${body.gateway}` : 'automatic (DHCP)';
+  const extra = iface === 'control'
+    ? `\n\nThe mic will REBOOT (audio drops for about a minute).` + (body.mode === 'auto' ? `\nIts new address will come from DHCP — use Discover to find it.` : `\nThe app will switch to the new address. Make sure this PC can reach it.`)
+    : `\n\nDante audio will drop briefly while the address changes.`;
+  if (!confirm(`Set ${m.name} ${iface === 'control' ? 'Shure control' : 'Dante'} IP to ${desc}?${extra}`)) return;
+  try {
+    const j = await api('/api/net/ip', body);
+    if (j.rebooting) {
+      mics = j.mics; renderMics();
+      log(`${m.name}: control IP set to ${desc}, mic rebooting`);
+      $('netstat').textContent = 'Mic is rebooting — it will reconnect when it comes back (about a minute).';
+      const ip = mics[focus].ip, start = Date.now();
+      const wait = setInterval(async () => {
+        const reps = await send(['GET MODEL'], [ip], true);
+        if (reps.length) { clearInterval(wait); $('netstat').textContent = 'Mic is back.'; readMic(); readInfo(); readNet(); }
+        else if (Date.now() - start > 180000) { clearInterval(wait); $('netstat').textContent = 'Mic has not come back at ' + ip + ' — try Discover.'; }
+      }, 5000);
+    } else { net = j.settings; fillNet(); log(`${m.name}: Dante IP set to ${desc}`); $('netstat').textContent = 'Dante IP applied.'; readInfo(); }
+  } catch (e) { $('netstat').textContent = 'IP change failed: ' + e.message; }
+}
+
+// ---- identify ----
+const ID_SECONDS = 30;
+const identMic = new Map(), identBeam = new Map();   // ip -> timer, beam index -> {ip, lobes, timer}
+async function toggleIdentMic(ip) {
+  const on = !identMic.has(ip);
+  if (on) identMic.set(ip, setTimeout(() => toggleIdentMic(ip), ID_SECONDS * 1000));
+  else { clearTimeout(identMic.get(ip)); identMic.delete(ip); }
+  renderMics();
+  await send([`SET FLASH ${on ? 'ON' : 'OFF'}`], [ip], true);
+  log(`${on ? 'flashing' : 'stopped flashing'} ${micName(ip)}`);
+}
+async function toggleIdentBeam(i) {
+  const cur = identBeam.get(i), m = mics[focus];
+  if (cur) { clearTimeout(cur.timer); identBeam.delete(i); render(); return flashLobes(cur.ip, cur.lobes, false); }
+  if (!m) return;
+  const lobes = is910() ? [lobes910[i].ch] : chans(beams[i]);
+  identBeam.set(i, { ip: m.ip, lobes, timer: setTimeout(() => identBeam.has(i) && toggleIdentBeam(i), ID_SECONDS * 1000) });
+  render();
+  await flashLobes(m.ip, lobes, true);
+}
+async function flashLobes(ip, lobes, on) {
+  try { await api('/api/identify/lobes', { ip, lobes, on }); log(`${on ? 'flashing' : 'stopped flashing'} ${micName(ip)} lobe ${lobes.join(' + ')}`); }
+  catch (e) { log('! identify failed: ' + e.message, 'err'); }
+}
+
+// ---- metering ----
+const meterCount = () => is910() ? 9 : 5;   // last output is the automix
+function meterColor(ch) {
+  if (ch === meterCount()) return '#9aa4b2';
+  if (is910()) { const l = lobes910[ch - 1]; return l && l.enabled ? LCOL[ch - 1] : OFFCOL; }
+  const b = mirrored() ? beams.slice(0, 2).find(b => b.ch === ch || b.mirror === ch) : beams.find(b => b.ch === ch);
+  return b ? colOf(b) : '#9aa4b2';
+}
+function renderMeterLabels() {
+  const names = (lastInfo && lastInfo.DANTE_CHANNELS) || [];
+  const n = meterCount(); $('meters').style.setProperty('--n', n);
+  $('meters').innerHTML = Array.from({length: n}, (_, k) => k + 1).map(ch => `
+    <div class="meter" style="--mc:${meterColor(ch)}" title="${esc(names[ch-1] || '')}">
+      <div class="val" id="mv${ch}">—</div>
+      <div class="bar"><div class="rms" id="mr${ch}" style="height:0"></div><div class="pk" id="mp${ch}" style="bottom:0"></div></div>
+      <div class="lbl">${ch === n ? 'Automix' : 'Ch ' + ch}</div>
+    </div>`).join('');
+}
+let meterBusy = false;
+async function pollMeters() {
+  const m = mics[focus];
+  if (!m || !$('metering').checked || document.hidden || meterBusy) return;
+  meterBusy = true;
+  try {
+    const j = await (await fetch('/api/meters', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip:m.ip}) })).json();
+    if (j.error || m !== mics[focus]) return;
+    for (let ch = 1; ch <= meterCount(); ch++) {
+      const pk = j.peak[ch-1], rms = j.rms[ch-1];
+      if (pk == null || !$('mr'+ch)) continue;
+      $('mr'+ch).style.height = (rms / 60 * 100) + '%';
+      $('mp'+ch).style.bottom = `calc(${pk / 60 * 100}% - 2px)`;
+      $('mv'+ch).textContent = pk - 60;
+    }
+  } catch (e) { /* mic offline: status dot already shows it */ }
+  finally { meterBusy = false; }
+}
+setInterval(pollMeters, 250);
+
+// ---- discovery ----
+async function runDiscover() {
+  const cidr = $('cidr').value.trim();
+  $('discstat').textContent = `scanning ${cidr}…`; $('discover').disabled = true; $('found').innerHTML = '';
+  try {
+    const j = await (await fetch('/api/discover', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({cidr}) })).json();
+    if (j.error) throw new Error(j.error);
+    $('discstat').textContent = `${j.found.length} found`;
+    if (!j.found.length) return;
+    $('found').innerHTML = `<table><thead><tr><th>Model</th><th>Dante name</th><th>Device ID</th><th>Control IP</th><th>Dante IP</th><th></th></tr></thead><tbody>${
+      j.found.map(f => { const have = mics.some(m => m.ip === f.ip); return `<tr>
+        <td>${esc(f.MODEL)}</td><td>${esc(f.NA_DEVICE_NAME || '')}</td><td>${esc(f.DEVICE_ID || '')}</td>
+        <td class="ip">${esc(f.ip)}</td><td class="ip">${esc(f.IP_ADDR_NET_AUDIO_PRIMARY || '')}</td>
+        <td><button class="iconbtn" data-add="${esc(f.ip)}" data-name="${esc(f.NA_DEVICE_NAME || f.DEVICE_ID || f.ip)}" data-model="${esc(f.MODEL || '')}" ${have?'disabled':''}>${have?'In list':'Add'}</button></td></tr>`; }).join('')
+    }</tbody></table>`;
+  } catch (e) { $('discstat').textContent = 'error: ' + e.message; }
+  finally { $('discover').disabled = false; }
+}
+
+// ---- page mode (MXA310 vs MXA910) ----
+function applyKind() {
+  const k910 = is910(), mount = mountOf(mics[focus]);
+  document.body.classList.toggle('m910', k910);
+  if (k910) {
+    $('viewtitle').textContent = mount === 'wall' ? 'Coverage — front view (facing the mic)' : 'Coverage — plan view (from above)';
+    $('viewhint').textContent = 'Click a lobe card, then click the view to place it. Arrow keys nudge the selected lobe 10 cm. '
+      + (mount === 'ceiling' ? 'Ceiling mount: drawn looking down from above, so the mic is seen from its back (left/right mirrored).'
+        : mount === 'wall' ? 'Wall mount: X is across the wall, Y is up the wall, Z is out into the room.'
+        : 'Table / floor mount: drawn looking down at the mic face.');
+    $('sidetitle').textContent = mount === 'wall' ? 'Top & side views' : 'Side views';
+    $('sidesub').textContent = '(click one to select its lobe)';
+  } else {
+    $('viewtitle').textContent = 'Beam directions (top view)';
+    $('viewhint').textContent = 'Click a beam card, then click the circle to aim it (15° steps). Arrow keys nudge the selected beam. Ceiling mount (set per mic in the list above) flips the view so it matches looking up at the mic.';
+    $('sidetitle').textContent = 'Side view';
+    $('sidesub').textContent = "(slice through each beam's aim)";
+    if (!visible().includes(sel)) sel = 0;
+  }
+  render(); renderMeterLabels();
+}
+
+// ---- MXA910 / MXA920: 8 steerable lobes at X/Y/Z, device-level LED ----
+// Command strings: BEAM_X / BEAM_Y 0000-3048 cm (1524 = mic centre), BEAM_Z 0000-0914 cm (distance out from the mic face),
+// BEAM_W NARROW/MEDIUM/WIDE. Shown here relative to the mic centre.
+const LCOL = ['#ff4d4d', '#4d8dff', '#3ccf6e', '#ffb31a', '#c45aff', '#1ad8ff', '#ff7ac0', '#b4f21a'];
+const WIDTHS = { NARROW:'Narrow', MEDIUM:'Medium', WIDE:'Wide' };
+const HALF = { NARROW:11, MEDIUM:16, WIDE:22 };   // illustrative half-angles for drawing only
+const lobes910 = Array.from({length: 8}, (_, k) => ({ name:`Lobe ${k+1}`, ch:k+1, x:0, y:0, z:147, w:'WIDE', enabled:k === 0 }));
+const led910 = { color:'GREEN', flash:false };
+let arrayHeight = null;
+const pad4 = n => String(Math.round(n)).padStart(4, '0');
+const lcol = (l, i) => l.enabled ? LCOL[i] : OFFCOL;
+const dist3 = l => Math.hypot(l.x, l.y, l.z);
+
+function read910(v) {
+  lobes910.forEach(l => {
+    if (v[l.ch+' BEAM_X']) l.x = +v[l.ch+' BEAM_X'] - 1524;
+    if (v[l.ch+' BEAM_Y']) l.y = +v[l.ch+' BEAM_Y'] - 1524;
+    if (v[l.ch+' BEAM_Z']) l.z = +v[l.ch+' BEAM_Z'];
+    if (v[l.ch+' BEAM_W']) l.w = v[l.ch+' BEAM_W'];
+  });
+  if (v.LED_COLOR_UNMUTED) led910.color = v.LED_COLOR_UNMUTED;
+  if (v.LED_STATE_UNMUTED) led910.flash = v.LED_STATE_UNMUTED === 'FLASHING';
+  $('flash910').checked = led910.flash;
+  arrayHeight = v.ARRAY_HEIGHT ? +v.ARRAY_HEIGHT : null;
+  return api('/api/lobes/get', { ip: mics[focus].ip, count: 8 })
+    .then(j => { const r = j.results[mics[focus].ip]; if (r && r.lobes) lobes910.forEach(l => l.enabled = r.lobes[l.ch] !== false); })
+    .catch(e => log('! could not read lobe on/off states: ' + e.message, 'err'))
+    .then(() => { if (sel > 7) sel = 0; render(); renderMeterLabels(); });
+}
+
+function setLobePos(i, part) {
+  const l = lobes910[i], cmds = [];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+  if (part.x != null && clamp(part.x, -1524, 1524) !== l.x) { l.x = clamp(part.x, -1524, 1524); cmds.push(`SET ${l.ch} BEAM_X ${pad4(l.x + 1524)}`); }
+  if (part.y != null && clamp(part.y, -1524, 1524) !== l.y) { l.y = clamp(part.y, -1524, 1524); cmds.push(`SET ${l.ch} BEAM_Y ${pad4(l.y + 1524)}`); }
+  if (part.z != null && clamp(part.z, 0, 914) !== l.z) { l.z = clamp(part.z, 0, 914); cmds.push(`SET ${l.ch} BEAM_Z ${pad4(l.z)}`); }
+  render();
+  if (cmds.length) send(cmds);
+}
+function change910(i, act, val) {
+  const l = lobes910[i];
+  if (act === 'en') { l.enabled = val === '1'; render(); renderMeterLabels(); return setLobes({ [l.ch]: l.enabled }); }
+  if (act === 'w') { l.w = val; render(); return send([`SET ${l.ch} BEAM_W ${val}`]); }
+  if (act === 'x' || act === 'y' || act === 'z') { const n = parseFloat(val); if (!isNaN(n)) setLobePos(i, { [act]: n }); else render(); }
+}
+function key910(e) {
+  const mx = mountOf(mics[focus]) === 'ceiling' ? -1 : 1, l = lobes910[sel], step = 10;
+  const moves = { ArrowRight: { x: l.x + mx*step }, ArrowLeft: { x: l.x - mx*step }, ArrowUp: { y: l.y + step }, ArrowDown: { y: l.y - step } };
+  if (moves[e.key]) { e.preventDefault(); setLobePos(sel, moves[e.key]); }
+  if (e.key === 'Tab') { e.preventDefault(); selectBeam((sel + 1) % 8); }
+}
+
+// Lobes that set the zoom: the enabled ones plus the one being edited.
+const shown910 = () => lobes910.filter((l, i) => l.enabled || i === sel);
+// Size of the area shown: fits every enabled lobe, at least 1.5 m each way, rounded to 50 cm.
+function extent910() {
+  const m = Math.max(150, ...shown910().map(l => Math.max(Math.abs(l.x), Math.abs(l.y)) + dist3(l) * Math.tan(HALF[l.w] * Math.PI/180)));
+  return Math.ceil(m * 1.15 / 50) * 50;
+}
+// The mic as seen face-on (or from the back when ceiling-mounted): 60 cm square panel.
+function micFace(half, back) {
+  let s = `<rect x="${-half}" y="${-half}" width="${2*half}" height="${2*half}" rx="${half*.06}" fill="#2a3039" stroke="#9aa4b2" stroke-width=".8"/>`;
+  if (back) {
+    s += `<rect x="${-half*.55}" y="${-half*.55}" width="${half*1.1}" height="${half*1.1}" fill="none" stroke="#4a5360" stroke-width=".6"/>`;
+    s += `<text y="${half*.12}" fill="#8b95a3" font-size="${Math.max(3, half*.2)}" text-anchor="middle">back</text>`;
+  } else {
+    const n = 7, g = 2*half*.8/(n-1);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++)
+      s += `<circle cx="${(-half*.8 + a*g).toFixed(1)}" cy="${(-half*.8 + b*g).toFixed(1)}" r="${Math.max(.35, half*.025).toFixed(2)}" fill="#59636f"/>`;
+    s += `<text y="${half*.93}" fill="#c9ced6" font-size="${Math.max(2.5, half*.13)}" font-weight="800" letter-spacing=".5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif">SHURE</text>`;
+    s += `<circle cx="${half*.82}" cy="${-half*.82}" r="${Math.max(.8, half*.05)}" fill="${COLORS[led910.color] || '#3ccf6e'}" ${led910.flash ? 'class="flash"' : ''}/>`;
+  }
+  return s;
+}
+function views910() {
+  const mount = mountOf(mics[focus]), S = extent910(), k = 100 / S, mx = mount === 'ceiling' ? -1 : 1;
+  const P = (x, y) => [mx * x * k, -y * k];
+  let s = '';
+  const step = S > 600 ? 100 : 50;
+  for (let g = -Math.floor(S/step)*step; g <= S; g += step) {
+    const c = g % 100 === 0 ? '#262d36' : '#1b2027';
+    s += `<line x1="${g*k}" y1="${-100}" x2="${g*k}" y2="100" stroke="${c}" stroke-width=".5"/><line x1="-100" y1="${g*k}" x2="100" y2="${g*k}" stroke="${c}" stroke-width=".5"/>`;
+  }
+  s += `<text x="-108" y="-104" fill="#5c6673" font-size="5">grid ${step === 100 ? '1 m' : '50 cm'} · ${(2*S/100).toFixed(1)} m across</text>`;
+  const up = mount === 'wall' ? 'up' : '+Y', right = mx > 0 ? '+X →' : '← +X';
+  s += `<text x="0" y="-104" fill="#8b95a3" font-size="5.5" text-anchor="middle">${up === 'up' ? '↑ up (+Y)' : '↑ +Y'}</text>`;
+  s += `<text x="${mx > 0 ? 108 : -108}" y="108" fill="#8b95a3" font-size="5.5" text-anchor="${mx > 0 ? 'end' : 'start'}">${right}</text>`;
+  if (mount === 'wall') s += `<text x="0" y="108" fill="#5c6673" font-size="5" text-anchor="middle">looking at the wall from the room</text>`;
+  const order = lobes910.map((_, i) => i).filter(i => i !== sel).concat([sel]);
+  for (const i of order) {
+    const l = lobes910[i], col = lcol(l, i), [px, py] = P(l.x, l.y);
+    const r = Math.max(3, dist3(l) * Math.tan(HALF[l.w] * Math.PI/180) * k);
+    s += `<g opacity="${i === sel ? 1 : l.enabled ? .35 : .22}">
+      <line x1="0" y1="0" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${col}" stroke-width="${i === sel ? 1.2 : .7}" ${l.enabled ? '' : 'stroke-dasharray="2 2"'}/>
+      <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r.toFixed(1)}" fill="${l.enabled ? col : 'none'}" fill-opacity=".25" stroke="${col}" stroke-width="${i === sel ? 1.6 : .8}" ${l.enabled ? '' : 'stroke-dasharray="2 2"'}/>
+      <text x="${px.toFixed(1)}" y="${(py + 2.5).toFixed(1)}" fill="#fff" font-size="7" font-weight="700" text-anchor="middle">${l.ch}</text></g>`;
+  }
+  // mic drawn on top so it is always visible; at least a few units big even when zoomed out
+  s += `<g>${micFace(Math.max(30 * k, 7), mount === 'ceiling')}</g>`;
+  s += `<style>.flash{animation:fl 1s steps(2) infinite}@keyframes fl{50%{opacity:.15}}</style>`;
+  $('face').innerHTML = s;
+  $('face').dataset.k = k; $('face').dataset.mx = mx;
+
+  // Elevation views: depth (Z) against X or Y, drawn to match how the mic is mounted.
+  const views = mount === 'wall'
+    ? [{ t:'Top view (from above)', u:'x', o:'down', surf:'wall' }, { t:'Side view', u:'y', o:'right', surf:'wall' }]
+    : [{ t:'Side view across X', u:'x', o: mount === 'ceiling' ? 'down' : 'up', surf: mount === 'ceiling' ? 'ceiling' : 'table' },
+       { t:'Side view across Y', u:'y', o: mount === 'ceiling' ? 'down' : 'up', surf: mount === 'ceiling' ? 'ceiling' : 'table' }];
+  $('elev').innerHTML = views.map(v => elevSvg(v, mount, mx)).join('');
+}
+function elevSvg(v, mount, mx) {
+  const W = 200, H = 130, sign = v.u === 'x' && mount === 'ceiling' ? -1 : 1;
+  const floorDepth = mount === 'ceiling' && arrayHeight ? arrayHeight : 0;
+  const D = Math.max(150, floorDepth, ...shown910().map(l => l.z)) * 1.15;
+  const U = Math.max(100, ...shown910().map(l => Math.abs(l[v.u]) + 40)) * 1.15;
+  let k, map;
+  if (v.o === 'right') {          // depth runs left -> right from the wall; u is vertical (up)
+    k = Math.min((W - 16) / D, (H - 10) / (2 * U));
+    map = (u, d) => [12 + d * k, H / 2 - u * k];
+  } else {
+    k = Math.min((W - 10) / (2 * U), (H - 24) / D);
+    const sy = v.o === 'down' ? 14 : H - 14;
+    map = (u, d) => [W / 2 + sign * u * k, v.o === 'down' ? sy + d * k : sy - d * k];
+  }
+  const [mx0, my0] = map(0, 0);
+  let s = '';
+  // mounting surface
+  if (v.o === 'right') s += `<rect x="0" y="0" width="${mx0}" height="${H}" fill="#1b2027"/><line x1="${mx0}" y1="0" x2="${mx0}" y2="${H}" stroke="#3a4350"/>`;
+  else if (v.o === 'down') s += `<rect x="0" y="0" width="${W}" height="${my0}" fill="#1b2027"/><line x1="0" y1="${my0}" x2="${W}" y2="${my0}" stroke="#3a4350"/>`;
+  else s += `<rect x="0" y="${my0}" width="${W}" height="${H - my0}" fill="#1b2027"/><line x1="0" y1="${my0}" x2="${W}" y2="${my0}" stroke="#3a4350"/>`;
+  if (floorDepth) { const fy = map(0, floorDepth)[1]; s += `<line x1="0" y1="${fy}" x2="${W}" y2="${fy}" stroke="#3a4350" stroke-dasharray="3 3"/><text x="${W - 4}" y="${fy - 3}" fill="#5c6673" font-size="7" text-anchor="end">floor (${(floorDepth/100).toFixed(2)} m below mic)</text>`; }
+  const order = lobes910.map((_, i) => i).filter(i => i !== sel).concat([sel]);
+  for (const i of order) {
+    const l = lobes910[i], col = lcol(l, i), [ex, ey] = map(l[v.u], l.z);
+    const dx = ex - mx0, dy = ey - my0, len = Math.hypot(dx, dy) || 1;
+    const r = Math.max(1.5, Math.hypot(l[v.u], l.z) * Math.tan(HALF[l.w] * Math.PI/180) * k);
+    const nx = -dy / len * r, ny = dx / len * r;
+    s += `<g opacity="${i === sel ? 1 : l.enabled ? .3 : .18}">
+      <path d="M${mx0.toFixed(1)},${my0.toFixed(1)}L${(ex + nx).toFixed(1)},${(ey + ny).toFixed(1)}L${(ex - nx).toFixed(1)},${(ey - ny).toFixed(1)}Z" fill="${l.enabled ? col : 'none'}" fill-opacity=".22" stroke="${col}" stroke-width="${i === sel ? 1.2 : .7}" ${l.enabled ? '' : 'stroke-dasharray="2 2"'}/>
+      <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="${i === sel ? 3.2 : 2.4}" fill="${col}"/>
+      <text x="${(ex + 4).toFixed(1)}" y="${(ey - 3).toFixed(1)}" fill="${col}" font-size="7" font-weight="700">${l.ch}</text></g>`;
+  }
+  // mic: 60 cm panel edge-on
+  const half = Math.max(30 * k, 6);
+  s += v.o === 'right'
+    ? `<rect x="${mx0 - 3}" y="${my0 - half}" width="4" height="${2 * half}" rx="1" fill="#9aa4b2"/>`
+    : `<rect x="${mx0 - half}" y="${v.o === 'down' ? my0 - 1 : my0 - 3}" width="${2 * half}" height="4" rx="1" fill="#9aa4b2"/>`;
+  const axis = v.o === 'right' ? 'out from wall →' : v.u === 'x' ? (sign > 0 ? '+X →' : '← +X') : '+Y →';
+  s += `<text x="4" y="${v.o === 'up' ? 10 : H - 4}" fill="#8b95a3" font-size="8" font-weight="600">${v.t}</text>`;
+  s += `<text x="${W - 4}" y="${v.o === 'up' ? 10 : H - 4}" fill="#5c6673" font-size="7" text-anchor="end">${axis}</text>`;
+  s += `<text x="${v.o === 'right' ? 3 : W - 4}" y="${v.o === 'right' ? 10 : v.o === 'down' ? my0 - 4 : my0 + 10}" fill="#5c6673" font-size="7" text-anchor="${v.o === 'right' ? 'start' : 'end'}">${v.surf}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" data-lobe="${sel}">${s}</svg>`;
+}
+function faceClick(e) {
+  const svg = $('face'), r = svg.getBoundingClientRect(), k = +svg.dataset.k, mx = +svg.dataset.mx;
+  const ux = (e.clientX - r.left) / r.width * 224 - 112, uy = (e.clientY - r.top) / r.height * 224 - 112;
+  const snap = v => Math.round(v / 5) * 5;
+  setLobePos(sel, { x: snap(mx * ux / k), y: snap(-uy / k) });
+}
+function cards910() {
+  const mount = mountOf(mics[focus]);
+  const zl = mount === 'wall' ? 'Z out' : mount === 'ceiling' ? 'Z down' : 'Z up';
+  $('beams').innerHTML = lobes910.map((l, i) => `
+    <div class="beam ${i === sel ? 'sel' : ''}" style="--beam:${lcol(l, i)}" data-i="${i}">
+      <h3><span class="dot"></span>${l.name}<button class="iconbtn idbtn ${identBeam.has(i) ? 'on' : ''}" data-act="ident" title="Flash this lobe on ${esc(mics[focus] ? mics[focus].name : '')}">ID</button><small>Ch ${l.ch}</small></h3>
+      <div class="row">
+        <div><label>Lobe</label><select data-act="en"><option value="1" ${l.enabled ? 'selected' : ''}>On</option><option value="0" ${l.enabled ? '' : 'selected'}>Off (disabled)</option></select></div>
+        <div><label>Width</label><select data-act="w">${Object.entries(WIDTHS).map(([k, n]) => `<option value="${k}" ${k === l.w ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      </div>
+      <label>Position, cm from mic centre</label>
+      <div class="xyz">
+        <div><label>X</label><input type="number" step="5" min="-1524" max="1524" data-act="x" value="${l.x}"></div>
+        <div><label>Y</label><input type="number" step="5" min="-1524" max="1524" data-act="y" value="${l.y}"></div>
+        <div><label>${zl}</label><input type="number" step="5" min="0" max="914" data-act="z" value="${l.z}"></div>
+      </div>
+      <div class="hint">${(dist3(l) / 100).toFixed(2)} m from the mic</div>
+    </div>`).join('');
+  $('led910').innerHTML = Object.entries(COLORS).map(([k, h]) =>
+    `<button class="sw ${k === led910.color ? 'on' : ''}" style="background:${h}" title="${k}" data-v="${k}"></button>`).join('');
+}
+
+// ---- app settings (web port) ----
+async function loadApp() {
+  try {
+    const j = await (await fetch('/api/app')).json();
+    if (!j.port) { $('app-settings').style.display = 'none'; return; }
+    $('appport').value = j.port; $('appcfg').value = j.config;
+  } catch (e) { $('app-settings').style.display = 'none'; }
+}
+async function changePort() {
+  const port = +$('appport').value;
+  if (!(port >= 1024 && port <= 65535)) { $('appstat').textContent = 'Port must be 1024–65535.'; return; }
+  if (String(port) === location.port) { $('appstat').textContent = 'Already on that port.'; return; }
+  if (!confirm(`Move the control page to port ${port}? This page will reload at the new address, and the tray icon will use it from now on.`)) return;
+  try {
+    await api('/api/app', { port });
+    $('appstat').textContent = `Moving to port ${port}…`;
+    setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${port}/#app-settings`; }, 1500);
+  } catch (e) { $('appstat').textContent = 'Could not change port: ' + e.message; }
+}
+
+// ---- events ----
+$('discover').addEventListener('click', runDiscover);
+$('savenames').addEventListener('click', saveNames);
+$('netreload').addEventListener('click', readNet);
+document.querySelectorAll('.netbox').forEach(box => {
+  box.querySelector('[data-f=mode]').addEventListener('change', () => syncNetBox(box));
+  box.querySelector('[data-act=applyip]').addEventListener('click', () => applyIp(box));
+});
+$('cidr').addEventListener('keydown', e => { if (e.key === 'Enter') runDiscover(); });
+$('found').addEventListener('click', async e => {
+  const ip = e.target.dataset.add; if (!ip) return;
+  const model = (e.target.dataset.model || '').trim();
+  mics.push({ name: e.target.dataset.name, ip, model, mount: /9[12]0/.test(model) ? 'ceiling' : 'table' });
+  if (await saveMics()) { e.target.disabled = true; e.target.textContent = 'In list'; renderMics(); send(['GET MODEL'], [ip], true); }
+});
+$('usedante').addEventListener('click', async () => {
+  if (!lastInfo || !lastInfo.NA_DEVICE_NAME || !mics[focus]) return;
+  mics[focus].name = lastInfo.NA_DEVICE_NAME; await saveMics(); renderMics(); $('infoname').textContent = mics[focus].name;
+});
+$('metering').addEventListener('change', () => { if (!$('metering').checked) renderMeterLabels(); });
+$('beams').addEventListener('click', e => {
+  const card = e.target.closest('.beam'); if (!card) return;
+  const i = +card.dataset.i; selectBeam(i);
+  const act = e.target.dataset.act;
+  if (act === 'ident') return toggleIdentBeam(i);
+  if (is910()) return;
+  if (act === 'color' && !e.target.disabled) setColor(i, e.target.dataset.v);
+  if (act === 'inc') setAngle(i, beams[i].angle + 15);
+  if (act === 'dec') setAngle(i, beams[i].angle - 15);
+});
+$('beams').addEventListener('change', e => {
+  const i = +e.target.closest('.beam').dataset.i, act = e.target.dataset.act;
+  if (is910()) return change910(i, act, e.target.value);
+  if (act === 'pattern') setPattern(i, e.target.value);
+  if (act === 'angle') setAngle(i, +e.target.value);
+  if (act === 'flash') setFlash(i, e.target.checked);
+  if (act === 'look') setLook(i, +e.target.value);
+});
+$('face').addEventListener('click', faceClick);
+$('elev').addEventListener('click', e => { const sv = e.target.closest('svg'); if (sv && sv.dataset.lobe) selectBeam(+sv.dataset.lobe); });
+$('led910').addEventListener('click', e => { const c = e.target.dataset.v; if (c) { led910.color = c; render(); send([`SET LED_COLOR_UNMUTED ${c}`]); } });
+$('flash910').addEventListener('change', e => { led910.flash = e.target.checked; send([`SET LED_STATE_UNMUTED ${e.target.checked ? 'FLASHING' : 'ON'}`]); });
+$('saveport').addEventListener('click', changePort);
+$('dial').addEventListener('click', e => {
+  const r = $('dial').getBoundingClientRect();
+  const x = e.clientX - (r.left + r.width/2), y = e.clientY - (r.top + r.height/2);
+  let deg = Math.atan2(x, -y) * 180/Math.PI; if (ccw.checked) deg = -deg;
+  setAngle(sel, deg);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (is910()) return key910(e);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setAngle(sel, beams[sel].angle + 15);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setAngle(sel, beams[sel].angle - 15);
+  if (e.key === 'Tab') { e.preventDefault(); const v = visible(); sel = v[(v.indexOf(sel) + 1) % v.length]; render(); }
+});
+$('miclist').addEventListener('click', async e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  const i = +tr.dataset.i, act = e.target.dataset.act;
+  if (act === 'ident') toggleIdentMic(mics[i].ip);
+  if (act === 'show') showMic(i);
+  if (act === 'del') {
+    if (!confirm(`Remove ${mics[i].name} (${mics[i].ip}) from the list?`)) return;
+    ticked.delete(mics[i].ip); saveTicked();
+    mics.splice(i, 1); if (focus >= mics.length) focus = Math.max(0, mics.length - 1);
+    await saveMics(); renderMics(); if (mics.length) readMic();
+  }
+});
+$('miclist').addEventListener('change', async e => {
+  const tr = e.target.closest('tr'); const i = +tr.dataset.i, m = mics[i], act = e.target.dataset.act;
+  if (act === 'tick') { e.target.checked ? ticked.add(m.ip) : ticked.delete(m.ip); saveTicked(); renderMics(); }
+  if (act === 'mount') { m.mount = e.target.value; await saveMics(); if (i === focus) applyKind(); }
+  if (act === 'name') { m.name = e.target.value.trim() || m.ip; await saveMics(); renderMics(); }
+  if (act === 'ip') {
+    const ip = e.target.value.trim();
+    if (!IPRE.test(ip)) { e.target.classList.add('bad'); log(`! "${ip}" is not a valid IPv4 address`, 'err'); return; }
+    if (mics.some((x, k) => k !== i && x.ip === ip)) { e.target.classList.add('bad'); log(`! ${ip} is already in the list`, 'err'); return; }
+    const was = ticked.has(m.ip); ticked.delete(m.ip); delete micStatus[m.ip];
+    m.ip = ip; if (was) ticked.add(ip); saveTicked();
+    await saveMics(); renderMics();
+    await send(['GET MODEL'], [ip], true);
+    if (i === focus) readMic();
+  }
+});
+$('addmic').addEventListener('click', async () => {
+  const base = mics.length ? mics[mics.length - 1].ip.replace(/\.\d+$/, '.') : '192.168.1.';
+  let n = 1; while (mics.some(m => m.ip === `${base}${100+n}`)) n++;
+  mics.push({ name: `Mic ${mics.length + 1}`, ip: `${base}${100+n}`, mount: 'table', model: '' });
+  await saveMics(); renderMics();
+  const ipBox = document.querySelector(`#miclist tr[data-i="${mics.length-1}"] input[data-act=ip]`);
+  ipBox.focus(); ipBox.select();
+});
+$('checkall').addEventListener('click', checkAll);
+$('tickall').addEventListener('change', e => { mics.forEach(m => e.target.checked ? ticked.add(m.ip) : ticked.delete(m.ip)); saveTicked(); renderMics(); });
+$('mirror').addEventListener('change', e => setMirror(e.target.checked));
+$('bright').addEventListener('change', e => send([`SET LED_BRIGHTNESS ${e.target.value}`]));
+$('setup').addEventListener('click', applySetup);
+$('refresh').addEventListener('click', readMic);
+$('rawsend').addEventListener('click', () => { const v=$('rawcmd').value.trim().replace(/^<\s*|\s*>$/g,''); if (v) send([v]); });
+$('rawcmd').addEventListener('keydown', e => { if (e.key === 'Enter') $('rawsend').click(); });
+
+(async () => { loadApp(); await loadMics(); applyKind(); await checkAll(); await readMic(); readInfo(); readNet(); })();
+</script>
+</body>
+</html>

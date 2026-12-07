@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+mics.json
+settings.json
+.venv/
+.DS_Store
