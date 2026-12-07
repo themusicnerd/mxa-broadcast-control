@@ -101,7 +101,13 @@ def save_mics(mics):
         if mount not in ("table", "ceiling", "wall"):
             raise ValueError(f"bad mount {mount!r}")
         model = re.sub(r"[^A-Za-z0-9-]", "", str(m.get("model", "")))[:16]
-        clean.append({"name": str(m.get("name", ""))[:40] or ip, "ip": ip, "mount": mount, "model": model})
+        try:
+            rot = int(m.get("rot", 0)) % 360
+        except (TypeError, ValueError):
+            rot = 0
+        if rot not in (0, 90, 180, 270):
+            rot = 0
+        clean.append({"name": str(m.get("name", ""))[:40] or ip, "ip": ip, "mount": mount, "model": model, "rot": rot})
     path = mics_file()
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

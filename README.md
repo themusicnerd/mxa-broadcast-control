@@ -17,9 +17,11 @@ from a web page.
 
 **MXA910** (MXA920 should work too, but is untested)
 - Eight steerable lobes: on/off, width, and X/Y/Z position. Click any of the views to move the selected lobe there.
-- A drawn mic and views that match how it's mounted:
+- A drawn mic, with its light bar in the corner where it really is, and views that match how it's mounted:
   - **Ceiling** or **table / floor**: a plan view plus side views across X and Y.
   - **Wall (vertical)**: a top view with the mic at the bottom, plus front and side views.
+- The plan view is oriented like the coverage page in Shure's own web UI (+X right, +Y up, seen from above a
+  ceiling mic). **Rotate** turns it in 90° steps to match your room, and the app remembers this for each mic.
 - **Auto position**: the mic listens for about 9 seconds and steers the lobe to whoever is talking. You can then
   keep the new position or undo it.
 - Array height setting. The mic won't steer a lobe further from its face than this, so on a wall raise it (up to

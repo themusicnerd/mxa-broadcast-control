@@ -131,7 +131,7 @@
 
 <main>
   <section class="panel">
-    <h2><span id="viewtitle">Beam directions (top view)</span> — <span id="focusname" style="color:var(--text)"></span></h2>
+    <h2><span id="viewtitle">Beam directions (top view)</span> — <span id="focusname" style="color:var(--text)"></span><button class="iconbtn only910" id="rot910" style="float:right;margin-top:-4px" title="Turn the plan view 90° (remembered for this mic)">⟳ Rotate</button></h2>
     <svg id="dial" class="only310" viewBox="-115 -128 230 243"></svg>
     <svg id="face" class="only910" viewBox="-112 -112 224 224"></svg>
     <div class="hint" id="viewhint"></div>
@@ -755,7 +755,7 @@ function applyKind() {
   if (k910) {
     $('viewtitle').textContent = mount === 'wall' ? 'Coverage — top view' : 'Coverage — plan view';
     $('viewhint').textContent = 'Pick a lobe card, then click any view to move that lobe there. Arrow keys nudge it 10 cm. '
-      + 'Drawn ' + viewSpecs(mount).big.note + '. '
+      + 'Drawn ' + viewSpecs(mount, rotOf(mics[focus])).big.note + '; the coloured arc is the light bar. '
       + (mount === 'wall' ? 'X runs across the wall, Y up the wall, Z out into the room.' : 'Z is the distance from the mic face.');
     $('sidetitle').textContent = mount === 'wall' ? 'Front & side views' : 'Side views';
     $('sidesub').textContent = '(click to move the selected lobe)';
@@ -833,38 +833,62 @@ function change910(i, act, val) {
 // ---- views ----
 // Each view plots two of the lobe axes. H/V: axis on the horizontal/vertical; hs/vs: +1 = increases right/up.
 // Z (distance out from the mic face) always starts at the mounting surface, at one edge of the view.
-function viewSpecs(mount) {
-  if (mount === 'wall') return {
-    big: { H:'x', hs:1, V:'z', vs:1, surf:'wall', note:'from above with the mic at the bottom, left/right matching the front view' },
-    small: [{ t:'Front view (facing the mic)', H:'x', hs:1, V:'y', vs:1, face:'front' },
-            { t:'Side view', H:'z', hs:1, V:'y', vs:1, surf:'wall' }] };
-  if (mount === 'ceiling') return {
-    big: { H:'x', hs:-1, V:'y', vs:1, face:'back', note:'looking down from above (left/right mirrored, as the mic faces down)' },
-    small: [{ t:'Side view across X', H:'x', hs:-1, V:'z', vs:-1, surf:'ceiling' },
-            { t:'Side view across Y', H:'y', hs:1, V:'z', vs:-1, surf:'ceiling' }] };
-  return {
-    big: { H:'x', hs:1, V:'y', vs:1, face:'front', note:'looking down at the mic face' },
-    small: [{ t:'Side view across X', H:'x', hs:1, V:'z', vs:1, surf:'table / floor' },
-            { t:'Side view across Y', H:'y', hs:1, V:'z', vs:1, surf:'table / floor' }] };
+// Shure's coordinates are drawn like Shure's coverage page: seen from behind the mic (from above, when it's on the
+// ceiling), +X right, +Y up, the light bar in the +X/+Y corner. Seen face-on, X is mirrored.
+const rotOf = m => ((m && +m.rot) || 0) % 360;
+function rotateSpec(v, rot) {   // turn a view clockwise in 90° steps
+  for (let r = 0; r < rot; r += 90) v = { ...v, H: v.V, hs: v.vs, V: v.H, vs: -v.hs };
+  return v;
 }
+function viewSpecs(mount, rot = 0) {
+  let s;
+  if (mount === 'wall') s = {
+    big: { H:'x', hs:1, V:'z', vs:1, surf:'wall', note:'from above with the mic on the wall' },
+    small: [{ t:'Front view (facing the mic)', H:'x', hs:-1, V:'y', vs:1, face:'front' },
+            { t:'Side view', H:'z', hs:1, V:'y', vs:1, surf:'wall' }] };
+  else if (mount === 'ceiling') s = {
+    big: { H:'x', hs:1, V:'y', vs:1, face:'back', note:'looking down from above, as on Shure’s coverage page' },
+    small: [{ t:'Side view across X', H:'x', hs:1, V:'z', vs:-1, surf:'ceiling' },
+            { t:'Side view across Y', H:'y', hs:1, V:'z', vs:-1, surf:'ceiling' }] };
+  else s = {
+    big: { H:'x', hs:-1, V:'y', vs:1, face:'front', note:'looking down at the mic face' },
+    small: [{ t:'Side view across X', H:'x', hs:-1, V:'z', vs:1, surf:'table / floor' },
+            { t:'Side view across Y', H:'y', hs:-1, V:'z', vs:1, surf:'table / floor' }] };
+  if (rot) s.big = { ...rotateSpec(s.big, rot), note: s.big.note + `, turned ${rot}°` };
+  return s;
+}
+// Where the light bar's corner (+X/+Y) lands on screen: [-1|1, -1|1] for left/right and up/down.
+const lightCorner = v => {
+  const scr = a => v.H === a ? [v.hs, 0] : v.V === a ? [0, -v.vs] : [0, 0];
+  const [ax, ay] = scr('x'), [bx, by] = scr('y');
+  return [ax + bx, ay + by];
+};
 const AXN = { x:'X', y:'Y', z:'Z' };
 const spread = l => dist3(l) * Math.tan(HALF[l.w] * Math.PI/180);
 // Lobes that set the zoom: the enabled ones plus the one being edited.
 const shown910 = () => lobes910.filter((l, i) => l.enabled || i === sel);
 
-// The mic face-on (grille, logo, LED top left) or from the back when ceiling-mounted: a 60 cm square panel.
-function micFace(cx, cy, half, back) {
-  let s = `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})"><rect x="${-half}" y="${-half}" width="${2*half}" height="${2*half}" rx="${half*.06}" fill="#2a3039" stroke="#9aa4b2" stroke-width=".8"/>`;
+// The mic: a 60 cm square panel with the curved light bar in its +X/+Y corner (as Shure draws it).
+// corner = lightCorner(view). Seen from the back (ceiling), the light is on the far side, so it's drawn dashed.
+function micFace(cx, cy, h, back, corner) {
+  const r = h*.06, R = h*.55, i = h*.13, f = n => n.toFixed(2), led = COLORS[led910.color] || '#3ccf6e';
+  // drawn with the light top right, then flipped into place
+  let s = `<g transform="translate(${f(cx)},${f(cy)})"><g transform="scale(${corner[0]},${-corner[1]})">`;
+  s += `<path d="M${f(-h+r)},${f(-h)}L${f(h-R)},${f(-h)}A${f(R)},${f(R)} 0 0 1 ${f(h)},${f(-h+R)}L${f(h)},${f(h-r)}A${f(r)},${f(r)} 0 0 1 ${f(h-r)},${f(h)}L${f(-h+r)},${f(h)}A${f(r)},${f(r)} 0 0 1 ${f(-h)},${f(h-r)}L${f(-h)},${f(-h+r)}A${f(r)},${f(r)} 0 0 1 ${f(-h+r)},${f(-h)}Z" fill="#2a3039" stroke="#9aa4b2" stroke-width=".8"/>`;
   if (back) {
-    s += `<rect x="${-half*.55}" y="${-half*.55}" width="${half*1.1}" height="${half*1.1}" fill="none" stroke="#4a5360" stroke-width=".6"/>`;
-    s += `<text y="${half*.12}" fill="#8b95a3" font-size="${Math.max(3, half*.2)}" text-anchor="middle">back</text>`;
+    s += `<rect x="${f(-h*.55)}" y="${f(-h*.4)}" width="${f(h*1.1)}" height="${f(h*.95)}" fill="none" stroke="#4a5360" stroke-width=".6"/>`;
   } else {
-    const n = 7, g = 2*half*.8/(n-1);
-    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++)
-      s += `<circle cx="${(-half*.8 + a*g).toFixed(1)}" cy="${(-half*.8 + b*g).toFixed(1)}" r="${Math.max(.35, half*.025).toFixed(2)}" fill="#59636f"/>`;
-    s += `<text y="${half*.93}" fill="#c9ced6" font-size="${Math.max(2.5, half*.13)}" font-weight="800" letter-spacing=".5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif">SHURE</text>`;
-    s += `<circle cx="${-half*.82}" cy="${-half*.82}" r="${Math.max(.8, half*.05)}" fill="${COLORS[led910.color] || '#3ccf6e'}" ${led910.flash ? 'class="flash"' : ''}/>`;
+    const n = 7, g = 2*h*.8/(n-1);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const x = -h*.8 + a*g, y = -h*.8 + b*g;
+      if (Math.hypot(x - (h - R), y - (-h + R)) > R - i*1.6 && x > h - R && y < -h + R) continue;   // keep clear of the light
+      s += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Math.max(.35, h*.025))}" fill="#59636f"/>`;
+    }
   }
+  s += `<path d="M${f(h-R)},${f(-h+i)}A${f(R-i)},${f(R-i)} 0 0 1 ${f(h-i)},${f(-h+R)}" fill="none" stroke="${led}" stroke-width="${f(Math.max(1, h*.07))}" stroke-linecap="round" ${back ? `stroke-dasharray="${f(h*.08)} ${f(h*.06)}" opacity=".75"` : ''} ${led910.flash ? 'class="flash"' : ''}/>`;
+  s += '</g>';
+  if (back) s += `<text y="${f(h*.12)}" fill="#8b95a3" font-size="${f(Math.max(3, h*.2))}" text-anchor="middle">back</text>`;
+  else s += `<text y="${f(h*.93)}" fill="#c9ced6" font-size="${f(Math.max(2.5, h*.13))}" font-weight="800" letter-spacing=".5" text-anchor="middle" font-family="Arial Black, Arial, sans-serif">SHURE</text>`;
   return s + '</g>';
 }
 
@@ -913,13 +937,19 @@ function viewSvg(v, W, H, mount, big) {
   }
   // the mic, on top so it's always visible
   const half = Math.max(30 * k, big ? 7 : 5);
-  if (v.face) s += micFace(ox, oy, half, v.face === 'back');
-  else if (v.H === 'z') s += `<rect x="${v.hs > 0 ? ox : ox - 4}" y="${oy - half}" width="4" height="${2*half}" rx="1" fill="#9aa4b2"/>`;
-  else s += `<rect x="${ox - half}" y="${v.vs > 0 ? oy - 4 : oy}" width="${2*half}" height="4" rx="1" fill="#9aa4b2"/>`;
+  const led = COLORS[led910.color] || '#3ccf6e';
+  if (v.face) s += micFace(ox, oy, half, v.face === 'back', lightCorner(v));
+  else if (v.H === 'z') {   // edge-on, the light bar is at the + end of the axis shown
+    const ly = oy - v.vs * half * .8;
+    s += `<rect x="${v.hs > 0 ? ox : ox - 4}" y="${oy - half}" width="4" height="${2*half}" rx="1" fill="#9aa4b2"/><rect x="${v.hs > 0 ? ox + 2.5 : ox - 4.5}" y="${(ly - 2).toFixed(1)}" width="2" height="4" fill="${led}"/>`;
+  } else {
+    const lx = ox + v.hs * half * .8;
+    s += `<rect x="${ox - half}" y="${v.vs > 0 ? oy - 4 : oy}" width="${2*half}" height="4" rx="1" fill="#9aa4b2"/><rect x="${(lx - 2).toFixed(1)}" y="${v.vs > 0 ? oy - 4.5 : oy + 2.5}" width="4" height="2" fill="${led}"/>`;
+  }
   // labels
   const fs = big ? 6 : 7, dim = '#5c6673';
   const hl = v.H === 'z' ? (v.hs > 0 ? 'out →' : '← out') : (v.hs > 0 ? `+${AXN[v.H]} →` : `← +${AXN[v.H]}`);
-  const vl = v.V === 'z' ? (v.vs > 0 ? '↑ out' : '↓ out') : `↑ +${AXN[v.V]}`;
+  const vl = v.V === 'z' ? (v.vs > 0 ? '↑ out' : '↓ out') : (v.vs > 0 ? `↑ +${AXN[v.V]}` : `↓ +${AXN[v.V]}`);
   s += `<text x="${W - 4}" y="${H - 4}" fill="#8b95a3" font-size="${fs}" text-anchor="end">${hl}</text>`;
   s += `<text x="${W - 4}" y="${fs + 3}" fill="#8b95a3" font-size="${fs}" text-anchor="end">${vl}</text>`;
   if (!big) s += `<text x="4" y="${H - 4}" fill="#8b95a3" font-size="8" font-weight="600">${v.t}</text>`;
@@ -933,7 +963,7 @@ function viewSvg(v, W, H, mount, big) {
   return { svg: s, map: { H: v.H, V: v.V, hs: v.hs, vs: v.vs, k, ox, oy } };
 }
 function views910() {
-  const mount = mountOf(mics[focus]), specs = viewSpecs(mount);
+  const mount = mountOf(mics[focus]), specs = viewSpecs(mount, rotOf(mics[focus]));
   const BH = mount === 'wall' ? 168 : 224;   // wall: wider than tall, the room in front of the mic
   const b = viewSvg(specs.big, 224, BH, mount, true);
   $('face').setAttribute('viewBox', `0 0 224 ${BH}`);
@@ -953,7 +983,7 @@ function viewClick(e) {
   setLobePos(sel, { [mp.H]: snap((p.x - mp.ox) / (mp.hs * mp.k)), [mp.V]: snap((mp.oy - p.y) / (mp.vs * mp.k)) });
 }
 function key910(e) {
-  const v = viewSpecs(mountOf(mics[focus])).big, l = lobes910[sel], step = 10;
+  const v = viewSpecs(mountOf(mics[focus]), rotOf(mics[focus])).big, l = lobes910[sel], step = 10;
   const moves = { ArrowRight: { [v.H]: l[v.H] + v.hs*step }, ArrowLeft: { [v.H]: l[v.H] - v.hs*step },
                   ArrowUp: { [v.V]: l[v.V] + v.vs*step }, ArrowDown: { [v.V]: l[v.V] - v.vs*step } };
   if (moves[e.key]) { e.preventDefault(); setLobePos(sel, moves[e.key]); }
@@ -1101,6 +1131,10 @@ $('beams').addEventListener('change', e => {
   if (act === 'look') setLook(i, +e.target.value);
 });
 $('face').addEventListener('click', viewClick);
+$('rot910').addEventListener('click', async () => {
+  const m = mics[focus]; if (!m) return;
+  m.rot = (rotOf(m) + 90) % 360; render(); applyKind(); await saveMics();
+});
 $('elev').addEventListener('click', viewClick);
 $('led910').addEventListener('click', e => { const c = e.target.dataset.v; if (c) { led910.color = c; render(); send([`SET LED_COLOR_UNMUTED ${c}`]); } });
 $('flash910').addEventListener('change', e => { led910.flash = e.target.checked; send([`SET LED_STATE_UNMUTED ${e.target.checked ? 'FLASHING' : 'ON'}`]); });
