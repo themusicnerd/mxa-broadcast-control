@@ -341,6 +341,42 @@ def flash_lobes(host, lobes, on):
         d.close()
 
 
+AUTOPOS_STATUS = {0: "complete", 1: "listening", 2: "calculating", 3: "failed", 99: "not_started"}
+
+
+def _chan_prop(n, offset, key):
+    addr = 0x02000000 | ((int(n) - 1) << 16) | offset
+    PROP[key] = addr; NAME[addr] = key
+    return key
+
+
+def auto_position(host, lobe):
+    """MXA910 Auto Position for one lobe (1..8): the mic listens ~9 s and steers the lobe to the talker.
+    It can't be cancelled (the mic refuses 0) - to undo, set BEAM_X/Y/Z back."""
+    n = int(lobe)
+    if not 1 <= n <= MAX_LOBES:
+        raise ValueError(f"lobe {n} out of range")
+    d = ShureDmp(host)
+    try:
+        d.set(_chan_prop(n, 1061, f"LOBE{n}_AUTOPOS_START"), bytes([1]))
+    finally:
+        d.close()
+
+
+def auto_position_status(host, lobe):
+    n = int(lobe)
+    if not 1 <= n <= MAX_LOBES:
+        raise ValueError(f"lobe {n} out of range")
+    d = ShureDmp(host)
+    try:
+        key = _chan_prop(n, 1062, f"LOBE{n}_AUTOPOS_STATUS")
+        v = d.get(key)[key]
+    finally:
+        d.close()
+    code = int.from_bytes(v, "big") if v else None
+    return {"code": code, "status": AUTOPOS_STATUS.get(code, "unknown")}
+
+
 if __name__ == "__main__":
     import sys
     d = ShureDmp(sys.argv[1], log=print)

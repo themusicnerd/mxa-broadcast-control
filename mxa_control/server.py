@@ -29,7 +29,7 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
 ALLOWED = re.compile(
     r"^(GET|SET) (\d )?(ALL|LED_COLOR_MUTED|LED_COLOR_UNMUTED|LED_STATE_MUTED|LED_STATE_UNMUTED|"
     r"LED_BRIGHTNESS|MUTE_CONTROL_FUNC|CHAN_LED_IN_STATE|CHAN_MUTE_STATUS_LED_STATE|POLAR_PATTERN|"
-    r"LOBE_ANGLE|BEAM_X|BEAM_Y|BEAM_Z|BEAM_W|DEV_LED_IN_STATE|NUM_ACTIVE_MICS|AUDIO_MUTE|DEVICE_AUDIO_MUTE|FLASH|MODEL|"
+    r"LOBE_ANGLE|BEAM_X|BEAM_Y|BEAM_Z|BEAM_W|DEV_LED_IN_STATE|ARRAY_HEIGHT|NUM_ACTIVE_MICS|AUDIO_MUTE|DEVICE_AUDIO_MUTE|FLASH|MODEL|"
     r"DEVICE_ID|FW_VER|CHAN_NAME|NA_DEVICE_NAME)( [A-Z0-9_]+)?$"
 )
 
@@ -361,6 +361,19 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 shure_dmp.flash_lobes(ip, body.get("lobes", []), bool(body.get("on")))
                 return self._json({"ok": True})
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+            except Exception as e:
+                return self._json({"error": str(e) or e.__class__.__name__}, 502)
+
+        if self.path == "/api/autopos":
+            ip, action = body.get("ip"), body.get("action")
+            if not self._known(ip) or action not in ("start", "status"):
+                return self._json({"error": "bad request"}, 400)
+            try:
+                if action == "start":
+                    shure_dmp.auto_position(ip, body.get("lobe"))
+                return self._json(shure_dmp.auto_position_status(ip, body.get("lobe")))
             except ValueError as e:
                 return self._json({"error": str(e)}, 400)
             except Exception as e:

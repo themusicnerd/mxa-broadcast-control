@@ -16,9 +16,14 @@ from a web page.
 - Top view of the beams plus a side (elevation) view, for table or ceiling mounting.
 
 **MXA910** (MXA920 should work too, but is untested)
-- Eight steerable lobes: on/off, width, and X/Y/Z position. Click the coverage view to place a lobe.
-- A drawn mic with plan or front view and two side views, matched to how it's mounted: **ceiling**,
-  **table / floor**, or **wall (vertical)**.
+- Eight steerable lobes: on/off, width, and X/Y/Z position. Click any of the views to move the selected lobe there.
+- A drawn mic and views that match how it's mounted:
+  - **Ceiling** or **table / floor**: a plan view plus side views across X and Y.
+  - **Wall (vertical)**: a top view with the mic at the bottom, plus front and side views.
+- **Auto position**: the mic listens for about 9 seconds and steers the lobe to whoever is talking. You can then
+  keep the new position or undo it.
+- Array height setting. The mic won't steer a lobe further from its face than this, so on a wall raise it (up to
+  9.14 m) to reach further into the room.
 - LED colour and flash for the whole mic. The MXA910 has one LED, so it can't show beams.
 
 **Every mic**
